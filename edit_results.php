@@ -21,13 +21,12 @@ require 'menu.php';
    
    report_notice($report,$msg); 
    
-  echo '<script src="scripts/report_notice.js"></script>';
+  echo '<script src="scripts/report_notice.js" defer></script>';
 
  }
   
  require './error_suc_msg.php'; // detect and display error Messages if any
 require './custom_alert.php'; 
-
 
 echo '<style>
 
@@ -354,6 +353,9 @@ tr:nth-child(odd){
 }
 </style>';
 
+echo '<link rel="stylesheet" href="/css/change_photo.css?v=5">';
+echo '<script src="/scripts/change_photo.js" defer></script>';
+
 
 if($_SERVER["REQUEST_METHOD"] == "POST" || isset($_SESSION["updated_result"])){
   
@@ -387,15 +389,8 @@ if(!in_array($std_id, $students) && !in_array($staff_cat, $authorized)){
  
  $std_det = collect_user_data($conn,"students","std_id",$std_id,"i");
  $std_name = normalize_user_name($std_det["surname"]." ".$std_det["othernames"],"ucwords");
- $profile = null_check($std_det["profile"],'null.jpg');
  $std_pin = $std_det["std_pin"]; 
- $profilePath = $root."/".$profile;
  $termSession = $term." ".$session;
- 
- if(!is_file($profilePath)){
-   $profile = "images/npa-logo.jpg"; 
- }
- 
  
  $pp_det = collect_user_data($conn,"staffs","staff_cat","Principal","s");
  $pp_name = normalize_user_name($pp_det["title"]." ".$pp_det["surname"]." ".$pp_det["othernames"],'ucwords');
@@ -406,6 +401,12 @@ if(!in_array($std_id, $students) && !in_array($staff_cat, $authorized)){
 
 $resultTable = form_table_name("results_",$session);
 $std_results = collect_user_data3($conn,$resultTable,"std_id","term","class",$std_id,$term,$std_class,"iss");
+ 
+ $profile = null_check($std_results["std_profile"],$std_det["profile"]);
+if(!is_file($_SERVER["DOCUMENT_ROOT"]."/".$profile)){
+  $profile = "images/npa-logo.jpg";
+}
+ 
  
  $pp_cmt = null_check($std_results["principal_comment"],"Satisfactory");
  $ct_cmt = $std_results["teacher_comment"];
@@ -435,10 +436,15 @@ $sports = $std_results["sports"];
         STUDENT INFORMATION
     </div>
 
-    <div class="student-profile">
-     <a href="'.$profile.'" title="student profile Image">
+
+    <div class="student-profile" data-change-photo
+  data-std-id="'.htmlspecialchars($std_id).'"
+  data-std-class="'.htmlspecialchars($std_class).'"
+  data-term="'.htmlspecialchars($term).'"
+  data-session="'.htmlspecialchars($session).'">
+ <a href="'.$profile.'" title="student profile Image">
       <img src="'.$profile.'"></a>
-    </div>
+</div>
 
   <form action="/includes/upload_results.inc" method="post" id="resultForm" class="resultForm">
 

@@ -866,6 +866,7 @@ elseif($btn == "delete_single_result"){
   $class = trim($data["std_class"]);
   $term = trim($data["term"]);
   $session = trim($data["session"]);
+  $reason = trim($data["reason"]);
   
  if(!$std_id || !$class || !$term || !$session || !$authorized){
      
@@ -878,6 +879,31 @@ echo json_encode($response);
 exit();   
      
  }
+ 
+ elseif(!$reason){
+     
+   $response = [
+     "status" => "failed",
+     "error" => "Empty Deletion Reason",
+     "message" => "Please add a reason why you want to delete the selected result",
+      ];
+echo json_encode($response);
+exit();   
+     
+ }
+ 
+  elseif(str_word_count($reason) < 3){
+     
+   $response = [
+     "status" => "failed",
+     "error" => "Few Deletion Reason",
+     "message" => "Please add a meaningful reason why you want to delete the selected result",
+      ];
+echo json_encode($response);
+exit();   
+     
+ }
+ 
  elseif(!in_array($userCat,$authorized)){
      
    $response = [
@@ -914,7 +940,7 @@ exit();
      
     //log action 
   $action = "Deleted one result";
-  $delete_reason = "Not specified";
+  $delete_reason = $reason;
   $backup = "Not available";
   $records = 1;
  $log = log_admin_action($conn,$userId,$staff_name,$action,$delete_reason, $records,$session,$term,$backup);
@@ -1038,7 +1064,14 @@ elseif($btn =="general_settings"){
 
  $setting = trim($data["setting"]);
  $value = trim($data["value"]);
-  
+ 
+ if($ictdepartment && is_array($ictdepartment)){
+   foreach ($ictdepartment as $member){
+  $reserved[] = $member;  
+  //add ict members to the reserved groups
+  }   
+ }
+
  if(!in_array($userCat,$appointers)){
      
    $response = [

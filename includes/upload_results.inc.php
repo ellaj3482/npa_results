@@ -53,10 +53,10 @@ if(!in_array($staff_cat, $authorized) && $staff_id != $cteacher && $staff_id != 
 
 }
 
-//check result luck
+//check result lock
 if(result_lock($term,$session)){
     
- $_SESSION["error_msg"]="Result luck activated and hence cannot modify results of previous terms or sessions, if it is absolutely necessary to do this, please inform the Director or the Principal to deactivate Result Luck.";
+$_SESSION["error_msg"]="Result lock is activated, so you cannot modify results of previous terms or sessions. If it is absolutely necessary, please ask the ICT Director or the Principal to deactivate Result Lock.";
    
    header("Location: $location");
    die();

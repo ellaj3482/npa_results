@@ -310,8 +310,8 @@ if($showpos =="ON"){
 
  echo '<div class="dashboard">
     <h2>Central Control Dashboard</h2>';
-    
- if(in_array($staff_cat,$reserved)){
+  
+ if(in_array($staff_cat,$reserved) || in_array($staff_cat, $ictdepartment)){
   
   echo ' <!-- Result Lock -->
     <div class="setting-box">
@@ -439,7 +439,7 @@ if($showpos =="ON"){
     <div class="score-input-box">
 
         <label>
-            Minimum Exam Total Score: <small id="min-score">'.$minscore.'</small>
+            Minimum Total Score: <small id="min-score">'.$minscore.'</small>
         </label>
 
         <input 

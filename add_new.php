@@ -1037,10 +1037,13 @@ $btnValue = "add_new_subject";
 $plswait = "Adding new subject, please wait ...";
 $subject = ""; 
 $subjectId = "";
+$subjectCode = "";
 if(isset($_GET["upd-subject-name"])){
    
   $subjectId = $_GET["subj_id"];
- $subject = get_subject_name($subjectId);
+ $subjectdet = collect_user_data2($conn,"variables","id","type",$subjectId,"Subject","is");
+$subject = $subjectdet["value"];
+$subjectCode=$subjectdet["abbreviation"];
  
  $h2 = "Update Existing Subject";
  $btnName = "Update Subject";
@@ -1059,6 +1062,10 @@ echo '<section id="about" class="section">
    
   <label for="subject">Enter Subject</label>
   <input type="text" id="subject" name="subject" placeholder="Enter subject here e.g Mathematics" maxlength="100" value="'.$subject.'" required>
+  
+    <label for="subject_code">Enter Subject Code</label>
+  <input type="text" id="subject_code" name="subject_code" placeholder="Enter subject Code (Optional)" maxlength="4" value="'.$subjectCode.'">
+  
      
  <label for="subject-cat">Select Subject Category</label>
  <select id="subject-cat" name="subject-cat">

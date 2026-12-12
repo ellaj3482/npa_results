@@ -292,6 +292,8 @@ else{
  elseif(isset($_POST["submit-add-subject"])){
    
 $subject =  ucwords(strtolower(trim($_POST["subject"])));
+$subjectCode = strtoupper(trim($_POST["subject_code"]));
+
 $subjectCat = trim($_POST["subject-cat"]);
  $btnValue = trim($_POST["submit-add-subject"]);
   $type = "Subject";
@@ -301,18 +303,31 @@ if(strpos($subject,".") && strlen($subject) <= 7){
 }
   
   
-if(preg_match('/\d/', $subject) || is_numeric($subject)) {
-    
-   $_SESSION["error_msg"] ="*Please enter a valid Subject";  
-    header("Location:$location");
-    die();   
-}
-elseif(strlen($subject) >= 100){
 
-    $_SESSION["error_msg"] ="*Subject name too long, You may consider using abbreviation";  
+if ($subject === '' || preg_match('/\d/', $subject)) {
+
+    $_SESSION["error_msg"] = "*Please enter a valid Subject";
     header("Location:$location");
-    die();  
-    
+    die();
+
+} elseif (mb_strlen($subject) >= 100) {
+
+    $_SESSION["error_msg"] = "*Subject name too long, You may consider using abbreviation";
+    header("Location:$location");
+    die();
+
+} elseif ($subjectCode !== '' && mb_strlen($subjectCode) >= 5) {
+
+    $_SESSION["error_msg"] = "*Subject code too long, You may consider using 3 - 4 letters of the subject name.";
+    header("Location:$location");
+    die();
+
+} elseif ($subjectCode !== '' && preg_match('/\d/', $subjectCode)) {
+
+    $_SESSION["error_msg"] = "*Please enter a valid Subject code";
+    header("Location:$location");
+    die();
+
 }
 
 else{
@@ -324,15 +339,24 @@ else{
    $subjdet = collect_user_data2($conn,"variables","id","type",$subjectId,$type,"is");
    $old_subject = $subjdet["value"];
    $old_cat = $subjdet["classification"];
-
- if($subject && $subject != $old_subject){
+    $old_subjectCode = $subjdet["abbreviation"];
+    
+ if($subject && $subject !== $old_subject){
   
   update_user_data2($conn,"variables","value","id","type",$subject,$subjectId,$type,"sis");
   
  $updmsg = "Subject updated successfully";
    }
    
-  if($subjectCat && $subjectCat != $old_cat){
+   if($subjectCode && $subjectCode !== $old_subjectCode){
+  
+  update_user_data2($conn,"variables","abbreviation","id","type",$subjectCode,$subjectId,$type,"sis");
+  
+ $updmsg = "Subject code updated successfully";
+   } 
+   
+   
+  if($subjectCat && $subjectCat !== $old_cat){
   
  update_user_data2($conn,"variables","classification","id","type",$subjectCat,$subjectId,$type,"sis");
   
@@ -356,13 +380,17 @@ $_SESSION["success_msg"] = $updmsg;
     die();
  }    
 else{
-    
+   
+  if(!$subjectCode){
+  $subjectCode = strtoupper(substr(preg_replace('/[^a-z]/i', '', $subject), 0, 3));    
+  }
+   
   $insertData = [
      "conn" => $conn,
      "table" => "variables",
-     "cols" => ['type','value','classification'],
-     "vals" => [$type,$subject,$subjectCat],
-     "params" => "sss"
+     "cols" => ['type','value','classification','abbreviation'],
+     "vals" => [$type,$subject,$subjectCat,$subjectCode],
+     "params" => "ssss"
      
      ];
  

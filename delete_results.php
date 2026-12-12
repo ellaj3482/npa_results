@@ -14,6 +14,9 @@
             <br>
             This action cannot be undone.
         </p>
+        <div class="delete_single_reason">
+          <input type="text" id="delete_single_reason" placeholder="Enter a reason for this action" required> 
+        </div>
 
        <div class="spinner2" id="deleteSpinner2"></div>
         <div class="delete-modal-actions">

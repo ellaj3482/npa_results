@@ -434,7 +434,9 @@ document.getElementById("confirmDelete").addEventListener("click", function(){
         return;
     }
     
+ const delReason = document.getElementById("delete_single_reason").value.trim();
  const Spine = document.getElementById("deleteSpinner2");
+ 
   Spine.style.display = "flex";
  fetch("/includes/set_class.inc", {
 
@@ -450,8 +452,8 @@ document.getElementById("confirmDelete").addEventListener("click", function(){
         std_id: selectedStudent.std_id,
         std_class: selectedStudent.std_class,
         term: selectedStudent.term,
-        session: selectedStudent.session
-
+        session: selectedStudent.session,
+        reason: delReason
     })
 })
 

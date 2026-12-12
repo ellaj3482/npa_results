@@ -436,93 +436,28 @@ function get_class_subjects($conn,$class_set){
     
 }
 function get_subject_code($subjectname){
+  global $conn;
 
-    // Normalize subject name
-    $subject = strtolower(trim($subjectname));
+// Normalize subject name
+ $subject = strtolower(trim($subjectname));
  
  if(is_numeric($subjectname)){
   
 $subject = strtolower(trim(get_subject_name($subjectname)));   
  }
  
-    
-if(strpos($subject,"citizenship") !== false && strpos($subject,'cultural') !== false && strpos($subject,'heritage')){
-  $subject = "citizenship and cultural heritage";
-}
-
-if(strpos($subject,"crop") !== false && strpos($subject,'production') !== false && strpos($subject,'horticulture')){
-  $subject = "crop production and horticulture";
-}
-
-
-
-    // Known subject codes
-    $codes = [
-        "mathematics" => "MTH",
-        "maths" => "MTH",
-
-        "english language" => "ENG",
-        "english" => "ENG",
-
-        "chemistry" => "CHM",
-        "biology" => "BIO",
-        "physics" => "PHY",
-       "digital technology" => "DTECH",
-     "digital technologies" => "DTECH",
-     "crop production and horticulture" => "HCP",
-    "horticulture and crop production" => "HCP",
-     "citizenship and cultural heritage" => "CCH",
-   "citizenship & cultural heritage" => "CCH",
+ $subjects = collect_table_data1($conn,"variables","type","Subject","s");
+  
+  foreach ($subjects as $row){
+   if(strtolower($row["value"]) == $subject){
+       
+   return $row["abbreviation"] ?? strtoupper(substr(preg_replace('/[^a-z]/i', '', $subject), 0, 3));
    
-        "accounting" => "ACT",
-        "financial accounting" => "ACT",
-
-        "basic science" => "BSC",
-        "basic science and technology" => "BST",
-
-        "agricultural science" => "AGR",
-        "commerce" => "COM",
-        "economics" => "ECO",
-        "government" => "GOV",
-        "literature in english" => "LIT",
-        "literature" => "LIT",
-
-        "civic education" => "CVE",
-        "computer studies" => "CST",
-        "computer science" => "CSC",
-        "data processing" => "DTP",
-
-        "further mathematics" => "FMTH",
-        "geography" => "GEO",
-        "history" => "HIS",
-        "nigerian history" => "HIS",
-        "home economics" => "HME",
-        "business studies" => "BST",
-        "social studies" => "SOS",
-        "social and citizenship studies" => "SCS",
-
-        "christian religious studies" => "CRS",
-        "islamic religious studies" => "IRS",
-
-        "yoruba" => "YOR",
-        "igbo" => "IGB",
-        "hausa" => "HAU",
-
-        "physical and health education" => "PHE",
-        "physical education" => "PHE",
-
-        "technical drawing" => "TDW",
-        "food and nutrition" => "FON",
-        "physical health education" => "PHE"
-    ];
-
-    // Return known code
-    if(isset($codes[$subject])){
-        return $codes[$subject];
-    }
-
-    // Default: first 3 letters
-    return strtoupper(substr(preg_replace('/[^a-z]/', '', $subject), 0, 3));
+   }
+  }
+   
+   // Default: first 3 letters
+    return strtoupper(substr(preg_replace('/[^a-z]/i', '', $subject), 0, 3));
 }
 
 function check_result_status($conn,$term,$session,$class){
