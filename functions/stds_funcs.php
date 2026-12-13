@@ -435,30 +435,30 @@ function get_class_subjects($conn,$class_set){
  return $subjects;   
     
 }
+
 function get_subject_code($subjectname){
   global $conn;
+  static $subjectRows = null;
 
-// Normalize subject name
- $subject = strtolower(trim($subjectname));
- 
- if(is_numeric($subjectname)){
-  
-$subject = strtolower(trim(get_subject_name($subjectname)));   
- }
- 
- $subjects = collect_table_data1($conn,"variables","type","Subject","s");
-  
-  foreach ($subjects as $row){
-   if(strtolower($row["value"]) == $subject){
-       
-   return $row["abbreviation"] ?? strtoupper(substr(preg_replace('/[^a-z]/i', '', $subject), 0, 3));
-   
-   }
+  $subject = strtolower(trim($subjectname));
+  if(is_numeric($subjectname)){
+     $subject = strtolower(trim(get_subject_name($subjectname)));
   }
-   
-   // Default: first 3 letters
-    return strtoupper(substr(preg_replace('/[^a-z]/i', '', $subject), 0, 3));
+
+  if($subjectRows === null){
+     $subjectRows = collect_table_data1($conn,"variables","type","Subject","s");
+  }
+
+  foreach ($subjectRows as $row){
+     if(strtolower($row["value"]) == $subject){
+        return $row["abbreviation"] ?? strtoupper(substr(preg_replace('/[^a-z]/i', '', $subject), 0, 3));
+     }
+  }
+
+  return strtoupper(substr(preg_replace('/[^a-z]/i', '', $subject), 0, 3));
 }
+
+
 
 function check_result_status($conn,$term,$session,$class){
   

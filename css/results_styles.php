@@ -874,6 +874,13 @@ text-underline-offset: 12px;
 
 }
 
+/* RED INK: failed subject total / grade / remark and the word Failed.
+   Only used when the admin switches red ink on (see $redInkFields in results.php) */
+.fail-ink{
+    color:#d00000 !important;
+    -webkit-print-color-adjust:exact;
+    print-color-adjust:exact;
+}
 
 </style>
 

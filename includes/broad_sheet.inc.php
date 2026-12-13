@@ -8,6 +8,183 @@ use PhpOffice\PhpWord\SimpleType\JcTable;
 use PhpOffice\PhpWord\Style\Image;
 
  require './vendor/autoload.php'; 
+
+
+/* ------------------------------------------------------------------
+   Local helpers (prefixed bs_ so they cannot clash with other files).
+   They read what a whole class needs in a few queries, instead of
+   running queries per student and per subject.
+------------------------------------------------------------------ */
+
+if(!function_exists("bs_fetch_all")){
+
+    function bs_read_error(){
+
+        echo json_encode([
+            "status" => "failed",
+            "error" => "Database Error",
+            "message" => "Could not read the data, please try again",
+        ]);
+        exit();
+    }
+
+    // Runs a prepared SELECT and returns all rows, or false on failure
+    function bs_fetch_all($conn,$sql,$types,...$params){
+
+        $stmt = mysqli_prepare($conn,$sql);
+        if(!$stmt){
+            return false;
+        }
+
+        if($types !== ""){
+            mysqli_stmt_bind_param($stmt,$types,...$params);
+        }
+
+        if(!mysqli_stmt_execute($stmt)){
+            mysqli_stmt_close($stmt);
+            return false;
+        }
+
+        $res = mysqli_stmt_get_result($stmt);
+        $rows = [];
+        while($row = mysqli_fetch_assoc($res)){
+            $rows[] = $row;
+        }
+
+        mysqli_free_result($res);
+        mysqli_stmt_close($stmt);
+
+        return $rows;
+    }
+
+    function bs_table_ok($name){
+        return (bool)preg_match('/^[A-Za-z0-9_]+$/',(string)$name);
+    }
+
+    // [std_id => "Surname Othernames"]
+    function bs_student_names($conn,$students){
+
+        $names = [];
+        $ids = array_values(array_unique(array_map("intval",$students)));
+
+        if(!$ids){
+            return $names;
+        }
+
+        $rows = bs_fetch_all($conn,"SELECT std_id, surname, othernames FROM students WHERE std_id IN (".implode(",",$ids).")","");
+        if($rows === false){
+            bs_read_error();
+        }
+
+        foreach($rows as $r){
+            if(!isset($names[$r["std_id"]])){
+                $names[$r["std_id"]] = $r["surname"]." ".$r["othernames"];
+            }
+        }
+
+        return $names;
+    }
+
+    // One subject, every student: [std_id => subject_records row]
+    function bs_subject_rows($conn,$table,$term,$class,$subject){
+
+        if(!bs_table_ok($table)){
+            bs_read_error();
+        }
+
+        $rows = bs_fetch_all($conn,"SELECT std_id, ca1, ca2, ca3, ca4, exam, total, position, grade, remark, date_created
+                                    FROM `$table` WHERE term=? AND class=? AND subject=?","sss",$term,$class,$subject);
+        if($rows === false){
+            bs_read_error();
+        }
+
+        $out = [];
+        foreach($rows as $r){
+            if(!isset($out[$r["std_id"]])){
+                $out[$r["std_id"]] = $r;
+            }
+        }
+
+        return $out;
+    }
+
+    // Every subject, every student: [std_id => [subject => total]]
+    function bs_subject_totals($conn,$table,$term,$class){
+
+        if(!bs_table_ok($table)){
+            bs_read_error();
+        }
+
+        $rows = bs_fetch_all($conn,"SELECT std_id, subject, total FROM `$table` WHERE term=? AND class=?","ss",$term,$class);
+        if($rows === false){
+            bs_read_error();
+        }
+
+        $out = [];
+        foreach($rows as $r){
+            if(!isset($out[$r["std_id"]][$r["subject"]])){
+                $out[$r["std_id"]][$r["subject"]] = $r["total"];
+            }
+        }
+
+        return $out;
+    }
+
+    // [std_id => results row] (first row per student)
+    function bs_result_rows($conn,$table,$term,$class){
+
+        if(!bs_table_ok($table)){
+            bs_read_error();
+        }
+
+        $rows = bs_fetch_all($conn,"SELECT std_id, total_score, total_scorable, overall_average, position_inclass,
+                                           overall_grade, general_remark, date_created
+                                    FROM `$table` WHERE term=? AND class=? ORDER BY id ASC","ss",$term,$class);
+        if($rows === false){
+            bs_read_error();
+        }
+
+        $out = [];
+        foreach($rows as $r){
+            if(!isset($out[$r["std_id"]])){
+                $out[$r["std_id"]] = $r;
+            }
+        }
+
+        return $out;
+    }
+
+    // Class subjects plus the extra subjects of students who are in this class.
+    // Same result and order as the old per-student loop, with one query.
+    function bs_merge_added_subjects($conn,$students,$class,$subjects){
+
+        $added = [];
+        $ids = array_values(array_unique(array_map("intval",$students)));
+
+        if($ids){
+
+            $rows = bs_fetch_all($conn,"SELECT std_id, added_subjects FROM students
+                                        WHERE std_id IN (".implode(",",$ids).") AND current_class = ?","s",$class);
+            if($rows === false){
+                bs_read_error();
+            }
+
+            foreach($rows as $r){
+                if(!array_key_exists($r["std_id"],$added)){
+                    $added[$r["std_id"]] = $r["added_subjects"];
+                }
+            }
+        }
+
+        foreach($students as $student){
+
+            $list = convert_to_array($added[$student] ?? null);
+            $subjects = merge_into_array($list,$subjects);
+        }
+
+        return $subjects;
+    }
+}
  
 if($_SERVER["REQUEST_METHOD"] =="POST"){
  
@@ -51,14 +228,7 @@ exit();
   $students = convert_to_array($class_set["students"]);
   
  
-  foreach ($students as $student){
-   
-  $std_det = collect_user_data2($conn,"students","std_id","current_class",$student,$class,"is");
-     
-  $added = convert_to_array($std_det["added_subjects"]);
-  
-  $subjects = merge_into_array($added,$subjects);
-  }
+  $subjects = bs_merge_added_subjects($conn,$students,$class,$subjects);
   
   
   if($subjects){
@@ -128,22 +298,26 @@ elseif($btn == "get_subject_results"){
 $maxtotal = 100;
 $maxexam = $maxtotal - array_sum($pattern);
   
-  // gather each std results in this subj 
+  // gather each std results in this subj (2 queries in total, not 2 per student)
+  $stdNames = bs_student_names($conn,$students);
+  $subjectRows = bs_subject_rows($conn,$subjectTable,$term,$class,$subject);
+
   $rows = [];
+  $dateCreated = null;
  foreach ($students as $std_id){
-$stdname = get_student_name($conn,$std_id);   
-  $records = collect_user_data4($conn,$subjectTable,"std_id","term","class","subject",$std_id,$term,$class,$subject,"isss");
+$stdname = $stdNames[$std_id] ?? [];
+  $records = $subjectRows[$std_id] ?? null;
   
- $exam = null_check($records["exam"],"-");
- $total=null_check($records["total"],"-");
- $position = null_check($records["position"],"-");
- $grade=null_check($records["grade"],"-");
- $remark = null_check($records["remark"],"-");
- $dateCreated = $records["date_created"];
+ $exam = null_check($records["exam"] ?? null,"-");
+ $total=null_check($records["total"] ?? null,"-");
+ $position = null_check($records["position"] ?? null,"-");
+ $grade=null_check($records["grade"] ?? null,"-");
+ $remark = null_check($records["remark"] ?? null,"-");
+ $dateCreated = $records["date_created"] ?? null;
    $cas = []; //gather cas as array 
    foreach ($pattern as $index => $value){
    $cacol = "ca".($index+1);
- $cas[] =null_check($records[$cacol],"-");
+ $cas[] =null_check($records[$cacol] ?? null,"-");
    }
   
  $row = [
@@ -198,35 +372,39 @@ elseif($btn == "get_broad_sheet"){
  
  $students = sort_stds($conn,$resultTable, $class_set["students"],"sortbyaverage");
 
-   // gather each std results 
+   // gather each std results (5 queries in total, not ~2 per student plus 1 per score)
+  $stdNames = bs_student_names($conn,$students);
+  $subjectTotals = bs_subject_totals($conn,$subjectTable,$term,$class);
+  $resultRows = bs_result_rows($conn,$resultTable,$term,$class);
+
+  if(!is_array($subjects)){
+     $subjects = [];
+  }
+
+  // subject codes are the same for every student, so work them out once
+  $subjectcodes = [];
+  foreach ($subjects as $subject){
+     $subjectcodes[] = get_subject_code($subject["name"]);
+  }
+
   $sheets = [];
+  $dateCreated = null;
  foreach ($students as $std_id){
-$stdname =get_student_name($conn,$std_id);
+$stdname = $stdNames[$std_id] ?? [];
 $scores = [];
-$subjectcodes = [];
 foreach ($subjects as $subject){
-    
-   $subject_id = $subject["id"];
-   $subjectname = $subject["name"];
-   $subjectcode = get_subject_code($subjectname);
-    
-   $total = collect_user_data4($conn,$subjectTable,"std_id","term","class","subject",$std_id,$term,$class,$subject_id,"isss"); 
-   $totalscore = null_check($total["total"],"-");
-   
-   $subjectcodes[] = $subjectcode;
-   $scores[] = $totalscore;
-   
+   $scores[] = null_check($subjectTotals[$std_id][$subject["id"]] ?? null,"-");
 }
  
-  $result = collect_user_data3($conn,$resultTable,"std_id","term","class",$std_id,$term,$class,"iss");
+  $result = $resultRows[$std_id] ?? null;
   
- $totalscore = null_check($result["total_score"],"-");
- $totalscorable = null_check($result["total_scorable"],"-");
-  $average = null_check($result["overall_average"],"-");
-  $position = null_check($result["position_inclass"],"-");
-  $grade = null_check($result["overall_grade"],"-");
-  $remark = null_check($result["general_remark"],"-");
-  $dateCreated = $result["date_created"];
+ $totalscore = null_check($result["total_score"] ?? null,"-");
+ $totalscorable = null_check($result["total_scorable"] ?? null,"-");
+  $average = null_check($result["overall_average"] ?? null,"-");
+  $position = null_check($result["position_inclass"] ?? null,"-");
+  $grade = null_check($result["overall_grade"] ?? null,"-");
+  $remark = null_check($result["general_remark"] ?? null,"-");
+  $dateCreated = $result["date_created"] ?? null;
   
  $sheet = [
      "student" => $stdname,
@@ -286,22 +464,26 @@ elseif($btn == "download_score_sheet"){
 $maxtotal = 100;
 $maxexam =$maxtotal - array_sum($pattern);
   
-  // gather each std results in this subj 
+  // gather each std results in this subj (2 queries in total, not 2 per student)
+  $stdNames = bs_student_names($conn,$students);
+  $subjectRows = bs_subject_rows($conn,$subjectTable,$term,$class,$subject);
+
   $rows = [];
+  $dateCreated = null;
  foreach ($students as $std_id){
-$stdname= get_student_name($conn,$std_id);   
-  $records = collect_user_data4($conn,$subjectTable,"std_id","term","class","subject",$std_id,$term,$class,$subject,"isss");
+$stdname = $stdNames[$std_id] ?? [];
+  $records = $subjectRows[$std_id] ?? null;
   
-$exam = null_check($records["exam"],"-");
-$total =null_check($records["total"],"-");
-$position = null_check($records["position"],"-");
-$grade =null_check($records["grade"],"-");
-$remark = null_check($records["remark"],"-");
-$dateCreated = $records["date_created"];
+ $exam = null_check($records["exam"] ?? null,"-");
+ $total=null_check($records["total"] ?? null,"-");
+ $position = null_check($records["position"] ?? null,"-");
+ $grade=null_check($records["grade"] ?? null,"-");
+ $remark = null_check($records["remark"] ?? null,"-");
+ $dateCreated = $records["date_created"] ?? null;
    $cas = []; //gather cas as array 
    foreach ($pattern as $index => $value){
-  $cacol = "ca".$index+1;
- $cas[] =null_check($records[$cacol],"-");
+   $cacol = "ca".($index+1);
+ $cas[] =null_check($records[$cacol] ?? null,"-");
    }
   
  $row = [
@@ -312,14 +494,14 @@ $dateCreated = $records["date_created"];
      "position" => $position,
      "grade" => $grade,
      "remark" => $remark
-    
+     
      ];
      
     $rows[] = $row;
  } 
  
- $datestrtotime = strtotime(str_replace("/","-",$dateCreated));
- $convertedDate = date("D d/m/Y",$datestrtotime);
+ $datestrtotime = $dateCreated ? strtotime(str_replace("/","-",$dateCreated)) : false;
+ $convertedDate = $datestrtotime ? date("D d/m/Y",$datestrtotime) : "-";
  
   $scoresheet = [
       "term" => $term,
@@ -779,7 +961,7 @@ $_SESSION["initiate-downloads"] = true;
  exit(); 
 
 
-}catch(Exception $e){
+}catch(Throwable $e){
 
     $error = $e->getMessage();
     
@@ -813,37 +995,40 @@ elseif($btn == "download_broad_sheet"){
  $staff = collect_user_data($conn,"staffs","staff_id",$staff_id,"i");
  $staffname = $staff["title"]." ".$staff["surname"]." ".$staff["othernames"];
  
- $subjects = get_class_subjects($conn,$class_set); 
+ $subjects = convert_to_array($class_set["subjects"]);
+ $subjects = bs_merge_added_subjects($conn,convert_to_array($class_set["students"]),$class,$subjects);
  
  $students = sort_stds($conn,$resultTable, $class_set["students"],"sortbyaverage");
 
-   // gather each std results 
+   // gather each std results (5 queries in total, not 1 per student plus 1 per score)
+  $stdNames = bs_student_names($conn,$students);
+  $subjectTotals = bs_subject_totals($conn,$subjectTable,$term,$class);
+  $resultRows = bs_result_rows($conn,$resultTable,$term,$class);
+
+  // subject codes are the same for every student, so work them out once
+  $subjectcodes = [];
+  foreach ($subjects as $subject){
+   $subjectcodes[] = get_subject_code($subject);
+  }
+
   $rows = [];
+  $dateCreated = null;
  foreach ($students as $std_id){
-$stdname = get_student_name($conn,$std_id);
+$stdname = $stdNames[$std_id] ?? [];
 $scores = [];
-$subjectcodes = [];
 foreach ($subjects as $subject){
-    
-$subjectcode = get_subject_code($subject);
-    
-  $total = collect_user_data4($conn,$subjectTable,"std_id","term","class","subject",$std_id,$term,$class,$subject,"isss"); 
-  $score =null_check($total["total"],"-");
-   
-   $subjectcodes[] = $subjectcode;
-   $scores[] = $score;
-   
+   $scores[] = null_check($subjectTotals[$std_id][$subject] ?? null,"-");
 }
  
- $result = collect_user_data3($conn,$resultTable,"std_id","term","class",$std_id,$term,$class,"iss");
+ $result = $resultRows[$std_id] ?? null;
   
- $totalscore = null_check($result["total_score"],"-");
- $totalscorable = null_check($result["total_scorable"],"-");
-  $average = null_check($result["overall_average"],"-");
-  $position = null_check($result["position_inclass"],"-");
-  $grade = null_check($result["overall_grade"],"-");
-  $remark = null_check($result["general_remark"],"-");
-  $dateCreated = $result["date_created"];
+ $totalscore = null_check($result["total_score"] ?? null,"-");
+ $totalscorable = null_check($result["total_scorable"] ?? null,"-");
+  $average = null_check($result["overall_average"] ?? null,"-");
+  $position = null_check($result["position_inclass"] ?? null,"-");
+  $grade = null_check($result["overall_grade"] ?? null,"-");
+  $remark = null_check($result["general_remark"] ?? null,"-");
+  $dateCreated = $result["date_created"] ?? null;
  
  $row = [
      "student" => $stdname,
@@ -860,8 +1045,8 @@ $subjectcode = get_subject_code($subject);
     $rows[] = $row;
  } 
   
-  $datestrtotime = strtotime(str_replace("/","-",$dateCreated));
- $convertedDate = date("D d/m/Y",$datestrtotime);
+ $datestrtotime = $dateCreated ? strtotime(str_replace("/","-",$dateCreated)) : false;
+ $convertedDate = $datestrtotime ? date("D d/m/Y",$datestrtotime) : "-";
  
   $broadsheet = [
       "term" => $term,
@@ -901,10 +1086,10 @@ foreach($broadsheet["rows"] as $row){
 }
 
 
-$classPerformance = !empty($totals) ? round((array_sum($totals)/array_sum($scorables))*100,2) : 0;
+$classPerformance = (!empty($totals) && array_sum($scorables) > 0) ? round((array_sum($totals)/array_sum($scorables))*100,2) : 0;
 
 $gradeRemark = result_grades($classPerformance);
-$classRemark = $gradeRemark["remark"];
+$classRemark = $gradeRemark["remark"] ?? "";
 
 $saveDir = $_SERVER["DOCUMENT_ROOT"]."/downloads/";
 
@@ -1366,7 +1551,7 @@ $_SESSION["initiate-downloads"] = true;
  exit(); 
 
 
-}catch(Exception $e){
+}catch(Throwable $e){
 
     $error = $e->getMessage();
     

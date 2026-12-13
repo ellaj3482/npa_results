@@ -1,5 +1,12 @@
 <?php
  require 'page_init.php';
+
+// escapes typed / database values before they are printed into the page
+if(!function_exists("esc_out")){
+    function esc_out($value){
+        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+    }
+}
  
  head('Check Result',"$site | Check Result","Results"); //add header 
 require 'menu.php';
@@ -316,22 +323,24 @@ echo '  <style>
 
 if($_SERVER["REQUEST_METHOD"]=="POST"){
  
- $viewer = trim($_POST["viewer"]);  
+ $viewer = trim($_POST["viewer"] ?? "");
+ // only a logged-in staff member can use the staff view (the form field alone is not trusted)
+ $isStaff = ($viewer === "staff" && !empty($_SESSION["staff_id"]));  
  $pin = strtoupper(trim($_POST["std_pin"]));
  $class = trim($_POST["std_class"]);
  $term = trim($_POST["term"]);
  $session = trim($_POST["session"]);
  $term_session = $term." ".$session;
  
- if(check_exist($conn,"students","std_pin",$pin,"s")){
+ $std_details = collect_user_data($conn,"students","std_pin",$pin,"s");
+
+ if($std_details){
   
   $resultTable = form_table_name("results_",$session); 
  $subjectTable = form_table_name("subject_records_",$session); 
  
  if(check_exist_table($conn,$resultTable)){
   
-  $std_details = collect_user_data($conn,"students","std_pin",$pin,"s");
-   $std_name = $std_details["surname"]." ".$std_details["othernames"];
   $std_name = normalize_user_name($std_details["surname"]." ".$std_details["othernames"],"upper");
  $std_status = $std_details["status"];
  $status_reason = $std_details["status_reason"];
@@ -342,7 +351,9 @@ if($_SERVER["REQUEST_METHOD"]=="POST"){
   $current_class = null_check($std_details["current_class"],"Unknown");  
   $group = $std_cat; 
  
- if(check_exist3($conn,$resultTable,"std_id","term","class",$std_id,$term,$class,"iss")){
+ $results = collect_user_data3($conn,$resultTable,"term","class","std_id",$term,$class,$std_id,"sss");
+
+if($results){
 //results is available 
 
 $class_set = collect_user_data3($conn,"class_set","session","term","class",$session,$term,$class,"sss");
@@ -353,7 +364,6 @@ $caPattern = convert_to_array($classDet["assessment_pattern"]);
 $nextTerm = collect_user_data2($conn,"variables","type","classification","Next Term Begins",$term_session,"ss");
 
 $nextTermDate = $nextTerm["value"];
-$results = collect_user_data3($conn,$resultTable,"term","class","std_id",$term,$class,$std_id,"sss");
 
 $cteach_id = $results["staff_id"];
 $std_cat  = $results["std_cat"];
@@ -391,15 +401,15 @@ $positionText = "";
 }
 
 
-if(strtolower($result_status) !== "published" && $viewer !== "staff"){
+if(strtolower($result_status) !== "published" && !$isStaff){
     
  if(!allow_result_preview($conn)){
  
   echo '<section class="section">
-  <h2>'.$std_name.'</h2>
+  <h2>'.esc_out($std_name).'</h2>
  <div id="resultDisplay" class="result-feedback">
    <span id="feed_back"><br>
-   🔍 '.$term_session.' Results for '.$std_name.' ('.$class.') are not available at the moment!
+   🔍 '.esc_out($term_session).' Results for '.esc_out($std_name).' ('.esc_out($class).') are not available at the moment!
    <br><br>
    <b><i class="fa-solid fa-clock"></i>
    Please check again later</b>
@@ -415,14 +425,14 @@ if(strtolower($result_status) !== "published" && $viewer !== "staff"){
 }
 
 $allowed = ["Active","Graduated"];
-if(!in_array($std_status, $allowed) && $viewer !== "staff"){
+if(!in_array($std_status, $allowed) && !$isStaff){
   //only active/graduated stds can check results    
   echo '<section class="section">
-  <h2>'.$std_name.'</h2>
+  <h2>'.esc_out($std_name).'</h2>
  <div id="resultDisplay" class="result-feedback">
    <span id="feed_back"><br>
-   🔍 '.$term_session.' Results for '.$std_name.' ('.$class.') are not available at the moment!
-   <br><br>Reason(s): '.$status_reason.' <br><br>
+   🔍 '.esc_out($term_session).' Results for '.esc_out($std_name).' ('.esc_out($class).') are not available at the moment!
+   <br><br>Reason(s): '.esc_out($status_reason).' <br><br>
    <b><i class="fa-solid fa-clock"></i>
    Please visit the school to fix the problem then check again</b>
    </span>
@@ -448,6 +458,13 @@ $prfPath = $_SERVER["DOCUMENT_ROOT"]."/".$profile;
  }
 
 $redink = redink_for_failure($conn);
+
+// RED INK: used only when the admin switches red ink on ("red_ink" = on).
+// Anything below $passmark turns red. Choose what turns red by editing this list:
+//   "total"  = the subject Total      "grade"  = the subject Grade
+//   "remark" = the subject Remark     "status" = the word Failed in Passed/Failed
+// Remove a word to stop that item from turning red.
+$redInkFields = ["total","grade","status"];
 $showpos = show_position_inclass($conn);
 
 
@@ -482,37 +499,37 @@ echo '<div class="result-container" id="result-container">
     <div class="student-section">
 
         <h1 class="student-name">
-        '.$std_name.'
+        '.esc_out($std_name).'
         </h1>
 
         <div class="student-flex">
 
-       <img src="'.$profile.'" class="student-photo">
+       <img src="'.esc_out($profile).'" class="student-photo">
 
             <div class="student-info">
                 <table>
                     <tr>
                       <td>Name</td>
                        <td>:</td>
-                    <td>'.$std_name.'</td>
+                    <td>'.esc_out($std_name).'</td>
                     </tr>
 
                     <tr>
                         <td>Class</td>
                         <td>:</td>
-                       <td>'.$class.'</td>
+                       <td>'.esc_out($class).'</td>
                     </tr>
 
                     <tr>
                         <td>PIN</td>
                         <td>:</td>
-                        <td>'.$pin.'</td>
+                        <td>'.esc_out($pin).'</td>
                     </tr>
 
                     <tr>
                         <td>Exam</td>
                         <td>:</td>
-                        <td>'.strtoupper($term).' EXAMINATION</td>
+                        <td>'.esc_out(strtoupper($term)).' EXAMINATION</td>
                     </tr>
 
                 </table>
@@ -528,21 +545,21 @@ echo '<div class="result-container" id="result-container">
 
             <tr>
                 <td>Name of Student</td>
-                <td colspan="3">'.$std_name.'</td>
+                <td colspan="3">'.esc_out($std_name).'</td>
             </tr>
 
             <tr>
                 <td>Overall Grade</td>
-                <td>'.$overall_grade.'</td>
+                <td>'.esc_out($overall_grade).'</td>
                 <td>Next Term Resumption Date</td>
-                <td>'.$nextTermDate.'</td>
+                <td>'.esc_out($nextTermDate).'</td>
             </tr>
 
             <tr>
                 <td>Class</td>
-                <td>'.$class.'</td>
+                <td>'.esc_out($class).'</td>
                 <td>Year</td>
-                <td>'.$session.'</td>
+                <td>'.esc_out($session).'</td>
             </tr>
 
         </table>
@@ -602,13 +619,13 @@ echo '<div class="result-container" id="result-container">
      
           echo '<tr>
              <td>'.$sn.'</td>
-             <td>'.$subject.'</td>';
+             <td>'.esc_out($subject).'</td>';
          
        foreach ($caPattern as $index => $maxca){
       
          $cacol = "ca".($index+1);
        $cascore = null_check($records[$cacol],"");
-        echo '<td>'.$cascore.'</td>';
+        echo '<td>'.esc_out($cascore).'</td>';
        }
        
      if(!$exam && !$total_score){
@@ -624,16 +641,28 @@ echo '<div class="result-container" id="result-container">
       } 
        
        
-       echo '<td>'.$exam.'</td>
-     <td>'.$total.'</td>
-     <td>'.$pos.'</td>
-     <td>'.$grade.'</td>
-     <td>'.$remark.'</td>';
+       // red ink: a subject total below the pass mark
+     $inkTotal = "";
+     $inkGrade = "";
+     $inkRemark = "";
+
+     if($redink && is_numeric($total) && $total < $passmark){
+
+        if(in_array("total",$redInkFields,true)){ $inkTotal = ' class="fail-ink"'; }
+        if(in_array("grade",$redInkFields,true)){ $inkGrade = ' class="fail-ink"'; }
+        if(in_array("remark",$redInkFields,true)){ $inkRemark = ' class="fail-ink"'; }
+     }
+
+       echo '<td>'.esc_out($exam).'</td>
+     <td'.$inkTotal.'>'.esc_out($total).'</td>
+     <td>'.esc_out($pos).'</td>
+     <td'.$inkGrade.'>'.esc_out($grade).'</td>
+     <td'.$inkRemark.'>'.esc_out($remark).'</td>
+     </tr>';
 
      }
         
-     echo '</tr>
-    </table>
+     echo '</table>
 
         </div>
 
@@ -649,37 +678,37 @@ echo '<div class="result-container" id="result-container">
 
         <tr>
          <td>Activeness</td>
-          <td>'.$activeness.'</td>
+          <td>'.esc_out($activeness).'</td>
         </tr>
 
         <tr>
             <td>Attendance</td>
-         <td>'.$attendance.'</td>
+         <td>'.esc_out($attendance).'</td>
        </tr>
 
         <tr>
         <td>Punctuality</td>
-         <td>'.$punctuality.'</td>
+         <td>'.esc_out($punctuality).'</td>
      </tr>
 
         <tr>
          <td>Self Control</td>
-          <td>'.$self_control.'</td>
+          <td>'.esc_out($self_control).'</td>
      </tr>
 
         <tr>
            <td>Honesty</td>
-            <td>'.$honesty.'</td>
+            <td>'.esc_out($honesty).'</td>
       </tr>
 
         <tr>
           <td>Humility</td>
-       <td>'.$humility.'</td>
+       <td>'.esc_out($humility).'</td>
         </tr>
 
         <tr>
            <td>Leadership</td>
-          <td>'.$leadership.'</td>
+          <td>'.esc_out($leadership).'</td>
        </tr>
 
             </table>
@@ -693,23 +722,23 @@ echo '<div class="result-container" id="result-container">
 
         <tr>
            <td>Handwriting</td>
-        <td>'.$hand_writing.'</td>
+        <td>'.esc_out($hand_writing).'</td>
       
                </tr>
 
         <tr>
        <td>Fluency</td>
-        <td>'.$fluency.'</td>
+        <td>'.esc_out($fluency).'</td>
         </tr>
 
         <tr>
            <td>Musical Skills</td>
-           <td>'.$musical_skills.'</td>
+           <td>'.esc_out($musical_skills).'</td>
         </tr>
 
         <tr>
              <td>Sports</td>
-              <td>'.$sports.'</td>
+              <td>'.esc_out($sports).'</td>
        </tr>
 
     </table>
@@ -724,29 +753,32 @@ echo '<div class="result-container" id="result-container">
          <table class="summary-table">
             <tr>
                <td>Number of Subjects</td>
-                <td>'.$subject_num.'</td>
+                <td>'.esc_out($subject_num).'</td>
             
                 <td>Total Marks Obtained</td>
-                <td>'.$total_score.'</td>
+                <td>'.esc_out($total_score).'</td>
                 <td>Total Marks Obtainable</td>
-              <td>'.$total_scorable.'</td>
+              <td>'.esc_out($total_scorable).'</td>
             </tr>
 
             <tr>
                 <td>Overall Average</td>
                 <td>'.number_format($overall_average,2).'</td>';
                 
+               // red ink: the word Failed
+               $inkStatus = ($redink && $passedFailed === "Failed" && in_array("status",$redInkFields,true)) ? ' class="fail-ink"' : '';
+
                if($showpos){
                
              echo '<td>Position in Class</td>
-              <td>'.$positionText.'</td>';
+              <td>'.esc_out($positionText).'</td>';
              echo '<td>Passed/Failed</td>
-             <td>'.$passedFailed.'</td> '; 
+             <td'.$inkStatus.'>'.esc_out($passedFailed).'</td> '; 
                }
               else{
              
             echo '<td>Passed/Failed</td>
-               <td colspan="3">'.$passedFailed.'</td>';
+               <td colspan="3"'.$inkStatus.'>'.esc_out($passedFailed).'</td>';
               }
 
        echo ' </tr></table>
@@ -781,47 +813,47 @@ echo '<div class="print-remarks">
                 Master/Mistress Remarks: 
                  </td>
                <td class="remarks-cell" colspan="5">
-                '.$teacher_comment.'
+                '.esc_out($teacher_comment).'
             </td>
         </tr>
 
         <tr>
             <td>Name:</td>
-            <td class="underline">'.$cteach_name.'</td>
+            <td class="underline">'.esc_out($cteach_name).'</td>
 
             <td>Signature:</td>
             <td class="signature-line">';
               
           if(is_file($cteachSign)){
          
-      echo ' <img src="/images/staff/'.$cteach_sign.'" width="100">';     
+      echo ' <img src="/images/staff/'.esc_out($cteach_sign).'" width="100">';     
           }    
                 
            echo '</td>
        <td>Date:</td>
-            <td class="underline">'.$converted_date.'</td>
+            <td class="underline">'.esc_out($converted_date).'</td>
         </tr>
 
         <tr>
         <td class="rmk-cell">Principal\'s Remarks:</td>
-           <td class="remarks-cell" colspan="5">'.$principal_comment.'</td>
+           <td class="remarks-cell" colspan="5">'.esc_out($principal_comment).'</td>
           </tr>
       
          <tr>
           <td>Name:</td>
-            <td class="underline">'.$pp_name.'</td>
+            <td class="underline">'.esc_out($pp_name).'</td>
 
             <td>Signature:</td>
             <td class="signature-line">';
               
           if(is_file($principalSign)){
          
-      echo ' <img src="/images/staff/'.$pp_sign.'" width="100">';     
+      echo ' <img src="/images/staff/'.esc_out($pp_sign).'" width="100">';     
           }    
        echo '</td>
           
             <td>Date:</td>
-            <td class="underline">'.$converted_date.'</td>
+            <td class="underline">'.esc_out($converted_date).'</td>
         </tr>
 
     </table>
@@ -904,17 +936,17 @@ echo '<!-- RESULT ENQUIRY SECTION -->
   
    echo ' <div class="staff-card">
             <div class="staff-photo">
-                <img src="'.$photo.'" alt="Staff Photo">
+                <img src="'.esc_out($photo).'" alt="Staff Photo">
             </div>
             <div class="staff-details">
-               <h3>'.$staff["name"].'</h3>
-                <span class="position">'.$staff["position"].'</span>
+               <h3>'.esc_out($staff["name"]).'</h3>
+                <span class="position">'.esc_out($staff["position"]).'</span>
                 <p>
                     <i class="fa-solid fa-envelope"></i>
-                    '.$staff["email"].' </p>
+                    '.esc_out($staff["email"]).' </p>
                 <p>
                  <i class="fa-brands fa-whatsapp"></i>
-                '.$staff["number"].'
+                '.esc_out($staff["number"]).'
                 </p>
             </div>
 
@@ -940,10 +972,10 @@ echo '<!-- RESULT ENQUIRY SECTION -->
  else{
      
    echo '<section class="section">
-  <h2>'.$std_name.'</h2>
+  <h2>'.esc_out($std_name).'</h2>
  <div id="resultDisplay" class="result-feedback">
    <span id="feed_back"><br>
-   🔍 '.$term_session.' Results for '.$std_name.' ('.$class.') are not available at the moment!
+   🔍 '.esc_out($term_session).' Results for '.esc_out($std_name).' ('.esc_out($class).') are not available at the moment!
    <br><br>
    <b><i class="fa-solid fa-clock"></i>
    Please check again later</b>
@@ -961,7 +993,7 @@ echo '<!-- RESULT ENQUIRY SECTION -->
   <h2>Result Checker</h2>
  <div id="resultDisplay" class="result-feedback">
    <span id="feed_back"><br>
-   🔍 Results for '.$term_session.' are not available at the moment!
+   🔍 Results for '.esc_out($term_session).' are not available at the moment!
    <br><br>
    <b><i class="fa-solid fa-clock"></i>
    Please check again later</b>
@@ -1018,7 +1050,7 @@ else{
                
      foreach ($classes as $class){
                      
-     echo '<option>'.$class.'</option>';    
+     echo '<option>'.esc_out($class).'</option>';    
       }
                  
    echo '</select></div>
@@ -1030,7 +1062,7 @@ else{
    $terms = generate_terms();
 foreach($terms as $term){
 
-echo '<option value="'.$term.'">'.$term.' Examination</option>';
+echo '<option value="'.esc_out($term).'">'.esc_out($term).' Examination</option>';
 } 
  echo '</select></div>
 
@@ -1042,7 +1074,7 @@ echo '<option value="'.$term.'">'.$term.' Examination</option>';
   
 foreach($sessions as $session){
 
-echo '<option>'.$session.'</option>';
+echo '<option>'.esc_out($session).'</option>';
 
 }
  
@@ -1074,6 +1106,7 @@ Addfooter($site);
 <script>
  
  const form = document.getElementById("resultForm"); 
+if(form){
 form.addEventListener("submit", async (e) =>{
   
  const spinner =document.getElementById("spinner");
@@ -1140,6 +1173,7 @@ formData.append("submit_button_name", "check_pin");
     return;  //stop submission
    }  
  });
+}
    
    
  
@@ -1152,6 +1186,7 @@ formData.append("submit_button_name", "check_pin");
 const togglePassword = document.getElementById("toggle-password");
 const passwordField = document.getElementById("pin");
 
+if(togglePassword && passwordField){
 togglePassword.addEventListener("click", () => {
     if (passwordField.type === "password") {
         passwordField.type = "text";
@@ -1163,6 +1198,7 @@ togglePassword.addEventListener("click", () => {
         togglePassword.classList.add("fa-eye");
     }
 });
+}
 
 
 </script>
@@ -1188,20 +1224,18 @@ document.addEventListener("click",(e)=>{
  
  if(btn){
      
-const scoresheetDroping = document.getElementById("scoresheet-droping");
+  const scoresheetDroping = document.getElementById("scoresheet-droping");
 
-scoresheetDroping.classList.add("droping");
+  if(scoresheetDroping){
+
+     scoresheetDroping.classList.add("droping");
  
      setTimeout(()=>{
-    
-     scoresheetdownloading.innerHTML =""; 
-     scoresheetDroping.classList.remove("droping");
-         
+         scoresheetDroping.classList.remove("droping");
      },1000); 
-     
+  }
  }
 
-    
 });
 
 
