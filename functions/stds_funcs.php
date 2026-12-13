@@ -756,17 +756,23 @@ function format_position($number){
 }
 
 function get_subject_name($subject_id){
-   global $conn;
-    
-  $subject_name ="";
-  $subject = collect_user_data2($conn,"variables","type","id","Subject",$subject_id,"si");
- if($subject){
-     
- $subject_name = null_check($subject["value"],"Unknown");  
- }
- 
- return $subject_name;
+    global $conn;
+    static $names = null;
+
+    if($names === null){
+        $names = [];
+        $res = mysqli_query($conn,"SELECT id, value FROM variables WHERE type='Subject'");
+        if($res){
+            while($row = mysqli_fetch_assoc($res)){
+                $names[$row["id"]] = null_check($row["value"],"Unknown");
+            }
+            mysqli_free_result($res);
+        }
+    }
+
+    return $names[$subject_id] ?? "";
 }
+
 
 function show_position_inclass($conn){
     

@@ -882,6 +882,7 @@ function form_table_name($prefix,$session){
   return $tableName;
     
 }
+
 function create_result_table($conn, $tableDetails){
 
     /*
@@ -894,6 +895,7 @@ function create_result_table($conn, $tableDetails){
     $defaults       = $tableDetails['column_default'];
     $nullValues     = $tableDetails['column_null'];
     $indexes        = $tableDetails['column_index'];
+    $compositeIndexes = $tableDetails['composite_index'] ?? [];
     $primaryColumn  = $tableDetails['primary_column'];
 
     /*
@@ -1003,6 +1005,20 @@ function create_result_table($conn, $tableDetails){
     }
 
     /*
+    Add composite indexes (optional, e.g. [["class","term","std_id"]])
+    */
+    if(!empty($compositeIndexes)){
+
+        foreach($compositeIndexes as $indexColumns){
+
+            if(is_array($indexColumns) && !empty($indexColumns)){
+
+                $queryParts[] = "INDEX (`".implode("`,`", $indexColumns)."`)";
+            }
+        }
+    }
+
+    /*
     Build final query
     */
     $query = "
@@ -1025,7 +1041,7 @@ function create_result_table($conn, $tableDetails){
     }else{
  //log the errors for debugging
   $error = mysqli_error($conn);
- log_errors("result_tables",$query,$error);
+log_errors("result_tables",$query,$error);
 
 return false; 
    
@@ -1535,6 +1551,7 @@ foreach ($data as $table => $rows) {
  return true;
 }
 
+
 function insert_user_data($data){
     /*
     Required format:
@@ -1664,16 +1681,33 @@ function insert_user_data($data){
         ];
     }
 
-    // Execute
-    if (!mysqli_stmt_execute($stmt)) {
+    // Execute (PHP 8.1+ throws on SQL errors unless mysqli_report is turned off)
+    $errno = 0;
+    $error = '';
 
-        $error = mysqli_stmt_error($stmt);
+    try{
+        $executed = mysqli_stmt_execute($stmt);
+    }
+    catch(mysqli_sql_exception $e){
+        $executed = false;
+        $errno = (int)$e->getCode();
+        $error = $e->getMessage();
+    }
+
+    if(!$executed){
+
+        if(!$errno){
+            $errno = mysqli_stmt_errno($stmt);
+            $error = mysqli_stmt_error($stmt);
+        }
+
         mysqli_stmt_close($stmt);
 
         return [
             'status'  => 'failed',
             'message' => 'Failed to insert data',
-            'error'   => $error
+            'error'   => $error,
+            'errno'   => $errno   // 1062 = duplicate key
         ];
     }
 

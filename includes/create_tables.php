@@ -174,6 +174,8 @@ $resultTableDetails = [
         "class"
     ],
 
+    "composite_index" => [["class","term","std_id"]],
+
     "primary_column" => "id"
 ];
 
@@ -299,6 +301,8 @@ $subjectTableDetails = [
         "class"
     ],
 
+    "composite_index" => [["class","term","subject","std_id"]],
+
     "primary_column" => "id"
 ];
 
@@ -373,6 +377,8 @@ $classSetTableDetails = [
         "term",
         "class"
     ],
+
+    "composite_index" => [["session","term","class"]],
 
     "primary_column" => "id"
 ];
