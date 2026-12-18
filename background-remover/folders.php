@@ -37,9 +37,7 @@ if(is_dir($uploadsDir)){
         if(is_dir($path)){
 
             $images =
-                glob(
-                    $path."/*.png"
-                );
+                glob($path."/*.{png,webp}", GLOB_BRACE);
 
             $folders[] = [
 

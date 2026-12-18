@@ -153,9 +153,7 @@ if(
 
 
 
-$files = glob(
-    $folderPath."/*.png"
-);
+$files = glob($folderPath."/*.{png,webp}", GLOB_BRACE);
 
 
 

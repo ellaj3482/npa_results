@@ -564,6 +564,23 @@ document.getElementById("studentNextBtn")
 
         }else{
 
+            spinner.style.display = "none";
+
+            if(data.error === "class_exists" || data.error === "not_class_teacher"){
+
+                // permanent problem: keep the message on screen and offer the Close button
+                showMessage(
+                    "studentMessage",
+                    data.message,
+                    "error"
+                );
+
+                document.getElementById("studentNextBtn").style.display = "none";
+                document.getElementById("studentCloseBtn").style.display = "block";
+
+                return;
+            }
+
             showMessage(
                 "studentMessage",
                 data.message || "Failed to save students. Retrying...",
@@ -802,12 +819,31 @@ document.getElementById("finishBtn")
 
         }else{
 
+            spinner2.style.display = "none";
+
+            if(data.error === "class_exists" || data.error === "not_class_teacher"){
+
+                // permanent problem: keep the message on screen and offer the Close button
+                showMessage(
+                    "subjectMessage",
+                    data.message,
+                    "error"
+                );
+
+                document.getElementById("finishBtn").style.display = "none";
+                document.getElementById("closeSubjBtn").style.display = "block";
+
+                return;
+            }
+
             showMessage(
                 "subjectMessage",
                 data.message || "Failed to save subjects. Retrying...",
                 "error"
             );
-    setTimeout(loadSubjects, 2000);
+
+            setTimeout(loadSubjects, 2000);
+
         }
 
     })

@@ -541,6 +541,12 @@ fetch("/includes/set_class.inc", {
 
         }else{
 
+            list.innerHTML = `
+                <div class="loading">
+                    Unable to load subjects.
+                </div>
+            `;
+
             showMessage(
                 "removeMessage",
               data.message,
@@ -552,9 +558,15 @@ fetch("/includes/set_class.inc", {
 
     .catch(error => {
 
+        list.innerHTML = `
+            <div class="loading">
+                Unable to load subjects.
+            </div>
+        `;
+
         showMessage(
             "removeMessage",
-            error,
+            "Network error. Please check your internet connection and try again.",
             "error"
         );
 
@@ -707,7 +719,7 @@ document.getElementById("removeNextBtn")
 
         showMessage(
             "removeMessage",
-            error,
+            "Network error. Please check your internet connection and try again.",
             "error"
         );
 

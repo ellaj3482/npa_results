@@ -4,6 +4,61 @@ if($_SERVER["REQUEST_METHOD"] =="POST"){
  
  require $_SERVER["DOCUMENT_ROOT"].'/page_init.php';
 
+ // name of the logged-in staff for the admin log (looked up once, only when needed)
+ if(!function_exists("sc_staff_name")){
+
+    function sc_staff_name($conn,$userId){
+
+        static $name = null;
+
+        if($name === null){
+
+            $staff = collect_user_data($conn,"staffs","staff_id",$userId,"i");
+            $name = trim(preg_replace('/\s+/',' ',($staff["title"] ?? "")." ".($staff["surname"] ?? "")." ".($staff["othernames"] ?? "")));
+
+            if($name === ""){
+                $name = "Unknown staff (ID ".$userId.")";
+            }
+        }
+
+        return $name;
+    }
+ }
+
+ // class_set row of a class: authorised staff reach any class, other staff only their own row
+ if(!function_exists("sc_class_row")){
+
+    function sc_class_row($conn,$isManager,$userId,$session,$term,$class){
+
+        if($isManager){
+            return collect_user_data3($conn,"class_set","session","term","class",$session,$term,$class,"sss");
+        }
+
+        return collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$session,$term,$class,"isss");
+    }
+ }
+
+ // who may change a student's subjects: authorised staff, or the class teacher of a class the student is in
+ if(!function_exists("sc_can_change_student_subjects")){
+
+    function sc_can_change_student_subjects($conn,$isManager,$userId,$std_id,$std_class,$class_set){
+
+        if($isManager){
+            return true;
+        }
+
+        $me = collect_user_data($conn,"staffs","staff_id",$userId,"i");
+
+        if(strcasecmp(trim((string)($me["class_handling"] ?? "")),trim((string)$std_class)) !== 0){
+            return false;
+        }
+
+        $members = convert_to_array($class_set["students"] ?? "");
+
+        return in_array($std_id,$members);
+    }
+ }
+
   $data = json_decode(file_get_contents('php://input'), true);
   $btn = trim($data["button_name"]); 
 
@@ -15,6 +70,7 @@ if(isset($_SESSION["staff_id"])){
  $current = get_current_session();
 $CurrentSession = $current['session'];
 $currentTerm = $current["term"];
+ $isManager = (isset($authorized) && is_array($authorized) && in_array($userCat,$authorized));
 
  
 }
@@ -46,7 +102,7 @@ $students = fetch_students($conn,$class);
   */ 
   $loadedstutdents = $students; //initially $loadedstutdents
 
-  $class_set = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$session,$term,$class,"isss");
+  $class_set = sc_class_row($conn,$isManager,$userId,$session,$term,$class);
   
   if($class_set){
   $class_students = convert_to_array($class_set["students"]);
@@ -139,7 +195,22 @@ exit();
   $students = sort_stds($conn,"students", $students,"sortbynames");
   $ImpStds = implode(":",$students);
     
-   if(check_exist4($conn,"class_set","staff_id","session","term","class",$staff_id,$session,$term,$class,"isss")){
+   // one class_set row per class, session and term, whoever created it
+   $existingSet = collect_user_data3($conn,"class_set","session","term","class",$session,$term,$class,"sss");
+
+   if($existingSet && (int)$existingSet["staff_id"] !== (int)$staff_id){
+
+       $response = [
+     "status" => "failed",
+     "error" => "class_exists",
+     "message" => "$class is already set up for this term. Please contact the ICT department.",
+      ];
+echo json_encode($response);
+exit();
+
+   }
+
+   if($existingSet){
   //update records
   
  if(update_user_data4($conn,"class_set","students","staff_id","session","term","class",$ImpStds,$staff_id,$session,$term,$class,"sisss")){
@@ -171,7 +242,20 @@ exit();
      }
    }
    else{
-  //new records     
+  //new records
+
+  // a new class_set row can only be created by the staff handling that class
+  $handler = collect_user_data($conn,"staffs","staff_id",$userId,"i");
+
+  if(strcasecmp(trim((string)($handler["class_handling"] ?? "")),$class) !== 0){
+
+     echo json_encode([
+        "status" => "failed",
+        "error" => "not_class_teacher",
+        "message" => "You are not the class teacher of $class, so you cannot set it up. Please contact the ICT department.",
+     ]);
+     exit();
+  }
        
   $insertData =[
      "conn" => $conn,
@@ -205,7 +289,7 @@ exit();
      $response = [
      "status" => "failed",
      "error" => "sql_error",
-     "message" => "Unable to add students to $class, Please try again.",
+     "message" => (($insert["errno"] ?? 0) == 1062) ? "$class is already set up for this term. Please contact the ICT department." : "Unable to add students to $class, Please try again.",
       ];
 echo json_encode($response);
 exit();    
@@ -256,7 +340,22 @@ exit();
   
   $ImpSubjects = implode(":",$subjects);
     
-   if(check_exist4($conn,"class_set","staff_id","session","term","class",$staff_id,$session,$term,$class,"isss")){
+   // one class_set row per class, session and term, whoever created it
+   $existingSet = collect_user_data3($conn,"class_set","session","term","class",$session,$term,$class,"sss");
+
+   if($existingSet && (int)$existingSet["staff_id"] !== (int)$staff_id){
+
+       $response = [
+     "status" => "failed",
+     "error" => "class_exists",
+     "message" => "$class is already set up for this term. Please contact the ICT department.",
+      ];
+echo json_encode($response);
+exit();
+
+   }
+
+   if($existingSet){
   //update records
   
  if(update_user_data4($conn,"class_set","subjects","staff_id","session","term","class",$ImpSubjects,$staff_id,$session,$term,$class,"sisss")){
@@ -286,7 +385,20 @@ exit();
      }
    }
    else{
-  //new records     
+  //new records
+
+  // a new class_set row can only be created by the staff handling that class
+  $handler = collect_user_data($conn,"staffs","staff_id",$userId,"i");
+
+  if(strcasecmp(trim((string)($handler["class_handling"] ?? "")),$class) !== 0){
+
+     echo json_encode([
+        "status" => "failed",
+        "error" => "not_class_teacher",
+        "message" => "You are not the class teacher of $class, so you cannot set it up. Please contact the ICT department.",
+     ]);
+     exit();
+  }
        
   $insertData =[
      "conn" => $conn,
@@ -318,7 +430,7 @@ exit();
      $response = [
      "status" => "failed",
      "error" => "sql_error",
-     "message" => "Unable to add $class subjects, Please try again.",
+     "message" => (($insert["errno"] ?? 0) == 1062) ? "$class is already set up for this term. Please contact the ICT department." : "Unable to add $class subjects, Please try again.",
       ];
 echo json_encode($response);
 exit();    
@@ -337,7 +449,7 @@ exit();
   $term = $explode[0]." ".$explode[1];
   $session = $explode[2];
   
- $class_set = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$session,$term,$std_class,"isss");
+ $class_set = sc_class_row($conn,$isManager,$userId,$session,$term,$std_class);
   $class_subjects = convert_to_array($class_set["subjects"]);
   
   $subjects = collect_table_data1($conn,"variables","type","Subject","s","value ASC","id");
@@ -394,7 +506,7 @@ exit();
   
   $class = trim($data["class_name"]);
   $students = [];
-   $classDet = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$CurrentSession,$currentTerm,$class,"isss");
+   $classDet = sc_class_row($conn,$isManager,$userId,$CurrentSession,$currentTerm,$class);
   
   if($classDet){
       
@@ -446,7 +558,7 @@ exit();
   $class = trim($data["class_name"]);
 
   $subjects = [];
-  $classDet = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$CurrentSession,$currentTerm,$class,"isss");
+  $classDet = sc_class_row($conn,$isManager,$userId,$CurrentSession,$currentTerm,$class);
   
   if($classDet){
       
@@ -498,9 +610,18 @@ exit();
     $selected = $data["selected"] ?? [];
    $class = trim($data["class_name"]);
    
-   $classDet = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$CurrentSession,$currentTerm,$class,"isss");
+   $classDet = sc_class_row($conn,$isManager,$userId,$CurrentSession,$currentTerm,$class);
      
-   $stds = convert_to_array($classDet["students"]);     
+   if(!$classDet){
+
+       echo json_encode([
+           "status" => "failed",
+           "message" => "Your class has not been set up for this term yet. Please set it up first.",
+       ]);
+       exit();
+   }
+
+   $stds = convert_to_array($classDet["students"]);
   $newstds = remove_from_array($selected,$stds);
  
   if($newstds){
@@ -513,7 +634,7 @@ exit();
      $newStudents =  null;
   }
      
- if(update_user_data4($conn,"class_set","students","staff_id","session","term","class",$newStudents,$userId,$CurrentSession,$currentTerm,$class,"sisss")){
+ if(update_user_data4($conn,"class_set","students","staff_id","session","term","class",$newStudents,(int)$classDet["staff_id"],$CurrentSession,$currentTerm,$class,"sisss")){
      
       
     echo json_encode([
@@ -560,9 +681,18 @@ $currentTerm = $sessionTerm["term"];
     }
   }
 
- $classDet = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$CurrentSession,$currentTerm,$class,"isss");
+ $classDet = sc_class_row($conn,$isManager,$userId,$CurrentSession,$currentTerm,$class);
   
-  $subjs = convert_to_array($classDet["subjects"]);     
+  if(!$classDet){
+
+       echo json_encode([
+           "status" => "failed",
+           "message" => "Your class has not been set up for this term yet. Please set it up first.",
+       ]);
+       exit();
+   }
+
+   $subjs = convert_to_array($classDet["subjects"]);
   $newsubjs = remove_from_array($selected,$subjs,"end",false);
   
   if($newsubjs){
@@ -576,7 +706,7 @@ $currentTerm = $sessionTerm["term"];
       
   }
      
- if(update_user_data4($conn,"class_set","subjects","staff_id","session","term","class",$newSubjects,$userId,$CurrentSession,$currentTerm,$class,"sisss")){
+ if(update_user_data4($conn,"class_set","subjects","staff_id","session","term","class",$newSubjects,(int)$classDet["staff_id"],$CurrentSession,$currentTerm,$class,"sisss")){
       
     echo json_encode([
         "status" => "success",
@@ -589,7 +719,7 @@ $currentTerm = $sessionTerm["term"];
   else{
      
     echo json_encode([
-        "status" => "success",
+        "status" => "failed",
         "message" => "Unable to remove subjects, Please try again.",
     ]);
 
@@ -603,14 +733,23 @@ $currentTerm = $sessionTerm["term"];
     $selected = $data["selected"] ?? [];
    $class = trim($data["class_name"]);
    
-   $classDet = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$CurrentSession,$currentTerm,$class,"isss");
+   $classDet = sc_class_row($conn,$isManager,$userId,$CurrentSession,$currentTerm,$class);
      
-   $stds = convert_to_array($classDet["students"]);     
+   if(!$classDet){
+
+       echo json_encode([
+           "status" => "failed",
+           "message" => "Your class has not been set up for this term yet. Please set it up first.",
+       ]);
+       exit();
+   }
+
+   $stds = convert_to_array($classDet["students"]);
   $newstds = merge_into_array($selected,$stds,"end",false);
    $newstds = sort_stds($conn, "students", $newstds, "sortbynames");
   $newStudents = implode(":",$newstds);
     
- if(update_user_data4($conn,"class_set","students","staff_id","session","term","class",$newStudents,$userId,$CurrentSession,$currentTerm,$class,"sisss")){
+ if(update_user_data4($conn,"class_set","students","staff_id","session","term","class",$newStudents,(int)$classDet["staff_id"],$CurrentSession,$currentTerm,$class,"sisss")){
      
  update_stds_class($conn,$newstds,$class);
      
@@ -626,8 +765,8 @@ $currentTerm = $sessionTerm["term"];
   else{
      
     echo json_encode([
-        "status" => "success",
-        "message" => "Unable to remove students, Please try again.",
+        "status" => "failed",
+        "message" => "Unable to add students, Please try again.",
     ]);
 
     exit();
@@ -640,15 +779,24 @@ elseif($btn == "save_add_subjects"){
  $selected = $data["selected"] ?? [];
    $class = trim($data["class_name"]);
    
-   $classDet = collect_user_data4($conn,"class_set","staff_id","session","term","class",$userId,$CurrentSession,$currentTerm,$class,"isss");
+   $classDet = sc_class_row($conn,$isManager,$userId,$CurrentSession,$currentTerm,$class);
      
-   $subjs = convert_to_array($classDet["subjects"]);     
+   if(!$classDet){
+
+       echo json_encode([
+           "status" => "failed",
+           "message" => "Your class has not been set up for this term yet. Please set it up first.",
+       ]);
+       exit();
+   }
+
+   $subjs = convert_to_array($classDet["subjects"]);
   $newsubjs = merge_into_array($selected,$subjs,"end",false);
  
   $newsubjs = sort_stds($conn, "variables", $newsubjs, "sortsubjects");
   $newSubjects = implode(":",$newsubjs);
     
- if(update_user_data4($conn,"class_set","subjects","staff_id","session","term","class",$newSubjects,$userId,$CurrentSession,$currentTerm,$class,"sisss")){
+ if(update_user_data4($conn,"class_set","subjects","staff_id","session","term","class",$newSubjects,(int)$classDet["staff_id"],$CurrentSession,$currentTerm,$class,"sisss")){
      
       
     echo json_encode([
@@ -662,8 +810,8 @@ elseif($btn == "save_add_subjects"){
   else{
      
     echo json_encode([
-        "status" => "success",
-        "message" => "Unable to remove subjects, Please try again",
+        "status" => "failed",
+        "message" => "Unable to add subjects, Please try again.",
     ]);
 
     exit();
@@ -939,6 +1087,7 @@ exit();
  delete_user_data3($conn,$subjectTableName,"std_id","term","class",$std_id,$term,$class,"iss");     
      
     //log action 
+  $staff_name = sc_staff_name($conn,$userId);
   $action = "Deleted one result";
   $delete_reason = $reason;
   $backup = "Not available";
@@ -1135,6 +1284,7 @@ update_user_data($conn,"variables","value","type",$value,$setting,"ss");
   
   
     //log action 
+  $staff_name = sc_staff_name($conn,$userId);
   $action = "Updated $setting to $value";
   $delete_reason = "Not specified";
   $backup = "Not available";
@@ -1198,6 +1348,16 @@ elseif($btn =="load_subjects_action"){
   $session  = trim($data["session"]);
   
   $class_set = collect_user_data3($conn,"class_set","session","term","class",$session,$term,$std_class,"sss");
+
+  if(!sc_can_change_student_subjects($conn,$isManager,$userId,$std_id,$std_class,$class_set)){
+
+     echo json_encode([
+        "status" => "failed",
+        "error" => "Authorization",
+        "message" => "Sorry, only the class teacher or an authorized staff can change a student's subjects.",
+     ]);
+     exit();
+  }
   $class_subjects = convert_to_array($class_set["subjects"]);
   
   $std_det = collect_user_data($conn,"students","std_id",$std_id,"i");
@@ -1356,6 +1516,16 @@ elseif($btn =="save_action_type"){
   $selected = $data["selected"] ?? [];
   
    $class_set = collect_user_data3($conn,"class_set","session","term","class",$session,$term,$std_class,"sss");
+
+  if(!sc_can_change_student_subjects($conn,$isManager,$userId,$std_id,$std_class,$class_set)){
+
+     echo json_encode([
+        "status" => "failed",
+        "error" => "Authorization",
+        "message" => "Sorry, only the class teacher or an authorized staff can change a student's subjects.",
+     ]);
+     exit();
+  }
   $class_subjects = convert_to_array($class_set["subjects"]);
  
   $std_det = collect_user_data($conn,"students","std_id",$std_id,"i");
@@ -1643,6 +1813,7 @@ $score_range = $rangeDet["score_range"];
  if(delete_user_data($conn,"grading_system","id",$grade_id,"i")){
   
      //log action 
+  $staff_name = sc_staff_name($conn,$userId);
   $action = "Deleted score range for grading system";
   $delete_reason = "Not specified";
   $backup = $score_range;
@@ -1728,6 +1899,7 @@ exit();
      
    } 
     
+  $staff_name = sc_staff_name($conn,$userId);
   $action = "Updated grading system to $InuseText";
   $delete_reason = "Not specified";
   $backup = "Not available";

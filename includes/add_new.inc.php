@@ -2125,13 +2125,27 @@ $currentTerm = $current['term'];
 
 $tables = [
     form_table_name("results_",$currentSession),
-     form_table_name("subject_records_",$currentSession)
+     form_table_name("subject_records_",$currentSession),
+     'class_set'
     ];
 
 foreach ($tables as $table){
- if(check_exist2($conn,$table,'staff_id','term',$staff,$currentTerm,'is')){
+    
+  if($table == "class_set"){
+   
+ if(check_exist3($conn,$table,'staff_id','session','term',$staff,$currentSession,$currentTerm,'iss')){
+  update_user_data3($conn,$table,'staff_id','staff_id','session','term',$replacement,$staff,$currentSession,$currentTerm,'iiss');
+   }    
+  }
+  
+  else{
+  
+  if(check_exist2($conn,$table,'staff_id','term',$staff,$currentTerm,'is')){
   update_user_data2($conn,$table,'staff_id','staff_id','term',$replacement,$staff,$currentTerm,'iis');
-  }   
+  }     
+      
+  }  
+    
 }
 
 

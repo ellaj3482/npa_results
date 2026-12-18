@@ -210,13 +210,10 @@ if(!is_dir($folder)){
             )
         ){
 
+            // "_clean" stops a .webp upload from being overwritten and then deleted
             $processedName =
-                pathinfo(
-                    $name,
-                    PATHINFO_FILENAME
-                )
-                .
-                ".webp";
+                pathinfo($name, PATHINFO_FILENAME)
+                ."_clean.webp";
 
 
             $outputPath =
@@ -225,7 +222,7 @@ if(!is_dir($folder)){
                 .$processedName;
 
 
-            processSignature(
+            $saved = processSignature(
                 $originalPath,
                 $outputPath
             );
@@ -236,7 +233,10 @@ if(!is_dir($folder)){
                 $originalPath
             );
 
-            $processedCount++;
+            // Count only images that produced a file
+            if($saved){
+                $processedCount++;
+            }
 
 
         }

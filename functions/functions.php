@@ -869,18 +869,12 @@ From add class, create another dynamic input that can switch suggested class cat
     return $students;
 }
 
-function form_table_name($prefix,$session){
- 
-  
- if(strpos($session,"/")){
-     
- $session = str_replace("/","_",$session); 
- }
- 
-  
-  $tableName = $prefix.$session;
-  return $tableName;
-    
+function form_table_name($prefix,$session) {
+
+   $session = str_replace("/","_",(string)$session);
+    $session = preg_replace('/[^A-Za-z0-9_]/','',$session);
+
+    return $prefix.$session;
 }
 
 function create_result_table($conn, $tableDetails){

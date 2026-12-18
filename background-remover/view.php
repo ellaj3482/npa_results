@@ -62,9 +62,7 @@ if(!is_dir($folderPath)){
 
 
 
-$images = glob(
-    $folderPath."/*.png"
-);
+$images = glob($folderPath."/*.{png,webp}", GLOB_BRACE);
 
 
 

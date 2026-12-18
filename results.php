@@ -279,9 +279,11 @@ echo '  <style>
     display:block;
      position:absolute;
      top:83px;
+     width:80%;
      color:red;
      text-align:center;
      font-size:10px;
+     line-height:1.4;
      font-style:italic;
      margin-left:10%;
  }
@@ -319,6 +321,109 @@ echo '  <style>
     .fa-download{
         pointer-events:none;
     }
+
+/* ---------- Help link box and PIN help button ---------- */
+a.help-box{
+    display:block;
+    text-decoration:none;
+    color:#1f3a5f;
+    font-weight:700;
+    cursor:pointer;
+}
+a.help-box:hover{
+    background:#fdf6e0;
+}
+#pin-error .pin-help-btn{
+    display:inline-block;
+    margin-top:6px;
+    padding:8px 16px;
+    background:#25D366;
+    color:#0b2b1a;
+    border-radius:40px;
+    text-decoration:none;
+    font-style:normal;
+    font-weight:700;
+    font-size:11px;
+}
+
+/* ---------- Check Old Results section ---------- */
+.old-results{
+    margin-top:1.6rem;
+    padding:1.2rem 1.2rem 1.3rem 1.2rem;
+    text-align:center;
+    background:#fff;
+    border:1px solid #efe3bd;
+    border-radius:20px;
+    position:relative;
+}
+.old-results::before{
+    content:"";
+    position:absolute;
+    left:50%;
+    top:-1px;
+    transform:translateX(-50%);
+    width:64px;
+    height:4px;
+    border-radius:0 0 6px 6px;
+    background:#D4AF37;
+}
+.old-results-icon{
+    width:44px;
+    height:44px;
+    margin:0 auto 0.6rem auto;
+    border-radius:50%;
+    background:#0B2B4A;
+    color:#D4AF37;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:18px;
+    box-shadow:0 4px 10px rgba(11,43,74,0.2);
+}
+.old-results h3{
+    margin:0 0 0.35rem 0;
+    font-size:1.1rem;
+    font-weight:700;
+    color:#0B2B4A;
+    letter-spacing:0.2px;
+}
+.old-results p{
+    margin:0 auto 1rem auto;
+    max-width:380px;
+    font-size:0.85rem;
+    line-height:1.55;
+    color:#3f5068;
+}
+.old-results p b{
+    color:#0B2B4A;
+}
+.old-results-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    text-decoration:none;
+    background:#fff;
+    color:#0B2B4A;
+    border:1.5px solid #D4AF37;
+    padding:0.7rem 1.5rem;
+    font-size:0.95rem;
+    font-weight:600;
+    border-radius:40px;
+    transition:all 0.2s ease;
+    box-shadow:0 2px 6px rgba(212,175,55,0.2);
+}
+.old-results-btn:hover{
+    background:#D4AF37;
+    color:#0B2B4A;
+    transform:translateY(-1px);
+    box-shadow:0 6px 14px rgba(212,175,55,0.35);
+}
+.old-results-btn i{
+    font-size:13px;
+    margin:0;
+    color:inherit;
+}
     </style>';
 
 if($_SERVER["REQUEST_METHOD"]=="POST"){
@@ -464,7 +569,7 @@ $redink = redink_for_failure($conn);
 //   "total"  = the subject Total      "grade"  = the subject Grade
 //   "remark" = the subject Remark     "status" = the word Failed in Passed/Failed
 // Remove a word to stop that item from turning red.
-$redInkFields = ["total","grade","status"];
+$redInkFields = ["total","grade","remark","status"];
 $showpos = show_position_inclass($conn);
 
 
@@ -1084,11 +1189,21 @@ echo '<option>'.esc_out($session).'</option>';
       </form>
 
 
-    <div id="resultDisplay" class="result-feedback">
-   <span id="feed_back">🔍 Enter your PIN and tap "View Results"</span>
+    <a id="resultDisplay" class="result-feedback help-box" href="https://wa.link/893650" target="_blank" rel="noopener noreferrer">
+   <span id="feed_back">NOT ABLE TO ACCESS YOUR RESULTS, CLICK HERE</span>
     <div id="spinner"></div>
    <small id="prep1">Fetching your results...</small>
-            </div>
+            </a>
+
+    <div class="old-results">
+        <div class="old-results-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+        <h3>Check Old Results</h3>
+        <p>To check results <b>before First Term 2026/2027</b>, please click the link below.</p>
+        <a href="https://newphaseacademy.com.ng/results/" class="old-results-btn" target="_blank" rel="noopener noreferrer" title="Open the old results portal">
+            Check Old Results <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        </a>
+    </div>
+
         </div>
 
     </div>
@@ -1121,10 +1236,12 @@ const session = document.getElementById("session").value.trim();
  if(!pin){
      
   pinError.innerHTML = "Please Enter your PIN";
+  pinError.parentElement.style.marginBottom = "";
   return;   
  }
  
  pinError.innerHTML = "";
+ pinError.parentElement.style.marginBottom = "";
  feedBack.style.display = "none";
  spinner.style.display ="flex";
  prep1.style.display ="block";
@@ -1150,6 +1267,8 @@ formData.append("submit_button_name", "check_pin");
     if (data.pin !== "valid") {
      
   pinError.innerHTML = data.message;
+  // longer messages wrap onto more lines, so make room before the next field
+  pinError.parentElement.style.marginBottom = Math.max(22, pinError.offsetHeight + 12) + "px";
  feedBack.style.display = "block";
  spinner.style.display ="none";
  prep1.style.display ="none";
